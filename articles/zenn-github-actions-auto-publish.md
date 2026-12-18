@@ -5,15 +5,21 @@ type: "tech"
 topics: ["Zenn", "GitHub", "GitHubActions", "zenncli"]
 published: true
 ---
+:::message
+この記事は、テスト用に Claude Opus 5.5 に作成させています。
+:::
+
 Zenn の記事を GitHub リポジトリで管理していたのですが、ファイルが置いてあるだけで「どうなったら公開されるのか」が曖昧な状態でした。
 そこで、**PR を出す → GitHub Actions でチェック → main にマージすると Zenn に反映される** という流れに整理しました。
+あわせて、公開するときに **個人で出すか Publication で出すかを GitHub の画面で選べる** ワークフローも作りました。
 
 # 全体の流れ
 
 ```mermaid
 flowchart LR
     Write["ブランチで記事を書く"] --> PR["PR を作成"]
-    PR --> CI["GitHub Actions でチェック"]
+    PR --> Publish["Publish article で公開先（個人 / Publication）を選ぶ"]
+    Publish --> CI["GitHub Actions でチェック"]
     CI -->|OK| Merge["main にマージ"]
     Merge --> Deploy["Zenn の GitHub 連携が自動デプロイ"]
 ```
@@ -197,6 +203,12 @@ permissions:
         run: gh workflow run check.yml --ref "$GITHUB_REF_NAME"
 ```
 
+## 使ってみての注意点
+
+* **main では実行できないようにしています。** main は PR 必須にしているので、ワークフローから直接 push できません。Use workflow from で記事のブランチを選び忘れると、最初のステップでエラーにしています。
+* **main との差分がないブランチでは slug の指定が必要です。** slug を空にすると「main から変更された記事」を対象にするため、下書きとしてマージ済みの記事を後から公開する場合などは、slug を入力します。
+* **公開先を変えたいときは、もう一度実行すれば上書きされます。** 個人 → Publication に変えるなど、マージ前ならやり直せます。
+
 # 記事を書く流れ
 
 1. ブランチを切る: `git switch -c article/<テーマ>`
@@ -216,7 +228,7 @@ permissions:
 * zenn-cli に lint はないので、frontmatter や崩れたリンクは小さなスクリプトでチェックする
 * 公開先（個人 / Publication）は `workflow_dispatch` の `choice` 入力で選べるようにした
 
-この記事自体も、この流れで公開しています。
+この記事自体も、この流れで「個人」を選んで公開しています。
 
 # 参照
 

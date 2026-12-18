@@ -137,23 +137,84 @@ GitHub の Settings → Rules → Rulesets で `main` 向けのルールを作�
 
 これで「チェックが通った PR をマージしたときだけ Zenn に反映される」状態になります。
 
+# 公開先（個人 / Publication）を選んで公開するワークフロー
+
+Zenn には Publication という仕組みがあり、frontmatter に `publication_name` を書くと、個人ではなく Publication の記事として投稿されます。
+記事によって「個人で出す」「Publication で出す」を切り替えたかったので、公開するときに GitHub の画面で公開先を選べるワークフローを作りました。
+
+`workflow_dispatch` の `choice` 型の入力を使うと、Run workflow の画面にプルダウンが出ます。
+
+```yaml:.github/workflows/publish.yml（抜粋）
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "どこで公開しますか？"
+        type: choice
+        required: true
+        options:
+          - 個人
+          - APC (ap_com)
+      slug:
+        description: "記事の slug（空なら main から変更された記事すべて）"
+        type: string
+        required: false
+```
+
+実行すると、選んだブランチの記事の frontmatter を次のように書き換えてコミットします。
+
+* 個人: `published: true` にして、`publication_name` の行を消す
+* Publication: `published: true` にして、`publication_name: "ap_com"` を足す
+
+書き換えは Node.js の小さなスクリプトで行っています。
+
+```js:scripts/set-publish.mjs（抜粋）
+let lines = m[1].split(/\r?\n/).filter((l) => !/^publication_name:/.test(l));
+lines = lines.map((l) => (/^published:/.test(l) ? "published: true" : l));
+if (target === "ap_com") {
+  const i = lines.findIndex((l) => /^published:/.test(l));
+  lines.splice(i + 1, 0, 'publication_name: "ap_com"');
+}
+```
+
+## ハマりどころ: GITHUB_TOKEN の push ではチェックが走らない
+
+ワークフローの中で `GITHUB_TOKEN` を使って push したコミットでは、`pull_request` などのイベントで他のワークフローが起動しません（ワークフローの無限ループを防ぐための GitHub の仕様です）。
+そのままだと、main の保護で必須にしているチェックが新しいコミットに付かず、PR をマージできなくなります。
+
+ただし `workflow_dispatch` は例外で、`GITHUB_TOKEN` からでも起動できます。
+そこでチェック用のワークフローに `workflow_dispatch` を足しておき、push のあとに `gh workflow run` で起動するようにしました。
+
+```yaml:.github/workflows/publish.yml（抜粋）
+permissions:
+  contents: write
+  actions: write
+
+# ...
+      - name: チェックを起動
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run check.yml --ref "$GITHUB_REF_NAME"
+```
+
 # 記事を書く流れ
 
 1. ブランチを切る: `git switch -c article/<テーマ>`
 2. `npm run new:article` で記事を作る（`published: false` で作られます）
 3. `npm run preview` で確認しながら書く
-4. 公開するときは `published: true` にする
-5. PR を作り、チェックが通ったら main にマージ
-6. Zenn に自動デプロイされる
+4. PR を作る
+5. Actions → **Publish article** → **Run workflow** で、記事のブランチと公開先（個人 / Publication）を選んで実行
+6. チェックが通ったら main にマージ
+7. Zenn に自動デプロイされる
 
 `published: false` のままマージした記事は Zenn 上で下書きとして保存されるので、「書きかけを main に入れておく」こともできます。
-公開のスイッチは `published: true` にする PR、と決めておくと分かりやすいです。
 
 # まとめ
 
 * 公開そのものは Zenn の GitHub 連携に任せ、GitHub Actions はマージ前のチェックに使う
 * main を保護して PR 経由にすることで、「マージ = 公開」の流れになる
 * zenn-cli に lint はないので、frontmatter や崩れたリンクは小さなスクリプトでチェックする
+* 公開先（個人 / Publication）は `workflow_dispatch` の `choice` 入力で選べるようにした
 
 この記事自体も、この流れで公開しています。
 
@@ -162,3 +223,4 @@ GitHub の Settings → Rules → Rulesets で `main` 向けのルールを作�
 * [Zenn - GitHubリポジトリでZennのコンテンツを管理する](https://zenn.dev/zenn/articles/connect-to-github)
 * [Zenn - Zenn CLIをインストールする](https://zenn.dev/zenn/articles/install-zenn-cli)
 * [Zenn - Zenn CLIで記事・本を管理する方法](https://zenn.dev/zenn/articles/zenn-cli-guide)
+* [GitHub Docs - GITHUB_TOKEN を使ってワークフローをトリガーする](https://docs.github.com/ja/actions/using-workflows/triggering-a-workflow#triggering-a-workflow-from-a-workflow)

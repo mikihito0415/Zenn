@@ -1,0 +1,14 @@
+{
+  "name": "zenn",
+  "private": true,
+  "description": "Zenn の記事・本を GitHub で管理するリポジトリ",
+  "scripts": {
+    "preview": "zenn preview",
+    "new:article": "zenn new:article",
+    "new:book": "zenn new:book",
+    "lint": "node scripts/validate.mjs"
+  },
+  "devDependencies": {
+    "zenn-cli": "^0.5.20"
+  }
+}

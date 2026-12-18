@@ -1,0 +1,30 @@
+name: Check Zenn content
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # frontmatter・slug・画像パス・崩れたリンクのチェック
+      - name: Validate frontmatter
+        run: npm run lint
+
+      # zenn-cli で記事・本を読み込めるか確認
+      - name: List articles and books
+        run: |
+          npx zenn list:articles
+          npx zenn list:books

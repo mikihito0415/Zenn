@@ -1,0 +1,164 @@
+---
+title: "Zenn の記事を GitHub で管理して、main にマージしたら公開される流れを作る"
+emoji: "🚀"
+type: "tech"
+topics: ["Zenn", "GitHub", "GitHubActions", "zenncli"]
+published: false
+---
+Zenn の記事を GitHub リポジトリで管理していたのですが、ファイルが置いてあるだけで「どうなったら公開されるのか」が曖昧な状態でした。
+そこで、**PR を出す → GitHub Actions でチェック → main にマージすると Zenn に反映される** という流れに整理しました。
+
+# 全体の流れ
+
+```mermaid
+flowchart LR
+    Write["ブランチで記事を書く"] --> PR["PR を作成"]
+    PR --> CI["GitHub Actions でチェック"]
+    CI -->|OK| Merge["main にマージ"]
+    Merge --> Deploy["Zenn の GitHub 連携が自動デプロイ"]
+```
+
+ポイントは、**公開（デプロイ）自体は GitHub Actions ではなく Zenn の GitHub 連携が行う** ことです。
+Zenn は連携したリポジトリの指定ブランチに push されると、記事を自動で取り込んでくれます。
+なので GitHub Actions には「マージしてよい状態か」をチェックする役割だけを持たせました。
+
+# 整理前の状態
+
+* `articles/` に記事が1本あるだけ
+* `package.json` も `.gitignore` もなく、ローカルでプレビューできない
+* ワークフローなし
+* 記事の中にコピペで崩れたリンクが残っていた
+
+最後の点は、例えば次のようなものです。インラインコードの中に自動リンクが入り込んでいました。
+
+```md
+`https://<Cognitoドメイン>.auth.<リージョン>[.amazoncognito.com/oauth2/idpresponse](https://.amazoncognito.com/oauth2/idpresponse)`
+```
+
+# リポジトリの構成
+
+```
+articles/   記事 (1ファイル = 1記事, ファイル名が slug)
+books/      本
+images/     記事で使う画像 (本文からは /images/xxx.png で参照)
+scripts/    チェック用スクリプト
+.github/    PR 時のチェック (GitHub Actions)
+```
+
+`package.json` には zenn-cli を入れて、よく使うコマンドを scripts にまとめています。
+
+```json:package.json
+{
+  "scripts": {
+    "preview": "zenn preview",
+    "new:article": "zenn new:article",
+    "new:book": "zenn new:book",
+    "lint": "node scripts/validate.mjs"
+  },
+  "devDependencies": {
+    "zenn-cli": "^0.5.20"
+  }
+}
+```
+
+# チェック用スクリプト
+
+zenn-cli には lint のコマンドがないので、Node.js の標準機能だけで小さなチェックスクリプトを書きました。チェックしているのは次の内容です。
+
+* slug（ファイル名）が `a-z0-9_-` の 12〜50 文字か
+* frontmatter の `title` / `emoji` / `type` / `topics`（1〜5個）/ `published` が正しく書けているか
+* 本文の `/images/...` の画像が実在するか
+* コピペで崩れたリンク（URL が `https://.` で始まるもの）がないか
+
+```js:scripts/validate.mjs（抜粋）
+if (!/^[a-z0-9_-]{12,50}$/.test(slug)) err(file, "slug は a-z0-9_- の12〜50文字にしてください");
+if (!["tech", "idea"].includes(d.type)) err(file, 'type は "tech" か "idea" にしてください');
+if (typeof d.published !== "boolean") err(file, "published は true / false にしてください");
+
+// コピペで崩れた自動リンク（コードブロック内の例は対象外）
+const text = body.replace(/^(```|~~~)[\s\S]*?^\1/gm, "");
+if (/\[[^\]\n]*\]\(https?:\/\/\./.test(text)) err(file, "崩れたリンク (https://. で始まるURL) があります");
+```
+
+実際に整理前の記事に対して実行すると、崩れたリンクを検出して失敗してくれました。
+
+```
+✗ articles/bb411574d60a2b.md: 崩れたリンク (https://. で始まるURL) があります
+```
+
+# GitHub Actions のワークフロー
+
+PR と main への push で、上のスクリプトと `zenn list:articles` を実行します。
+`zenn list:articles` は記事を読み込めるかの確認用です。
+
+```yaml:.github/workflows/check.yml
+name: Check Zenn content
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Validate frontmatter
+        run: npm run lint
+
+      - name: List articles and books
+        run: |
+          npx zenn list:articles
+          npx zenn list:books
+```
+
+# GitHub と Zenn 側の設定
+
+## 1) Zenn と GitHub リポジトリを連携する
+
+Zenn のダッシュボードの「GitHubからのデプロイ」からリポジトリを連携し、デプロイ対象のブランチを `main` にします。
+
+## 2) main ブランチを保護する
+
+GitHub の Settings → Rules → Rulesets で `main` 向けのルールを作り、次を有効にします。
+
+* Require a pull request before merging
+* Require status checks to pass（チェック名: `check`）
+
+これで「チェックが通った PR をマージしたときだけ Zenn に反映される」状態になります。
+
+# 記事を書く流れ
+
+1. ブランチを切る: `git switch -c article/<テーマ>`
+2. `npm run new:article` で記事を作る（`published: false` で作られます）
+3. `npm run preview` で確認しながら書く
+4. 公開するときは `published: true` にする
+5. PR を作り、チェックが通ったら main にマージ
+6. Zenn に自動デプロイされる
+
+`published: false` のままマージした記事は Zenn 上で下書きとして保存されるので、「書きかけを main に入れておく」こともできます。
+公開のスイッチは `published: true` にする PR、と決めておくと分かりやすいです。
+
+# まとめ
+
+* 公開そのものは Zenn の GitHub 連携に任せ、GitHub Actions はマージ前のチェックに使う
+* main を保護して PR 経由にすることで、「マージ = 公開」の流れになる
+* zenn-cli に lint はないので、frontmatter や崩れたリンクは小さなスクリプトでチェックする
+
+この記事自体も、この流れで公開しています。
+
+# 参照
+
+* [Zenn - GitHubリポジトリでZennのコンテンツを管理する](https://zenn.dev/zenn/articles/connect-to-github)
+* [Zenn - Zenn CLIをインストールする](https://zenn.dev/zenn/articles/install-zenn-cli)
+* [Zenn - Zenn CLIで記事・本を管理する方法](https://zenn.dev/zenn/articles/zenn-cli-guide)

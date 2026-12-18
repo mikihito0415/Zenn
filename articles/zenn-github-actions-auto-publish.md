@@ -3,7 +3,7 @@ title: "Zenn の記事を GitHub で管理して、main にマージしたら公
 emoji: "🚀"
 type: "tech"
 topics: ["Zenn", "GitHub", "GitHubActions", "zenncli"]
-published: false
+published: true
 ---
 Zenn の記事を GitHub リポジトリで管理していたのですが、ファイルが置いてあるだけで「どうなったら公開されるのか」が曖昧な状態でした。
 そこで、**PR を出す → GitHub Actions でチェック → main にマージすると Zenn に反映される** という流れに整理しました。

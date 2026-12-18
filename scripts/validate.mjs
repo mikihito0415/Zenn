@@ -3,6 +3,9 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
+// Publication に投稿するときに使える publication_name
+const PUBLICATIONS = ["ap_com"];
+
 const errors = [];
 const err = (file, msg) => errors.push(`${file}: ${msg}`);
 
@@ -51,6 +54,8 @@ if (existsSync("articles")) {
     if (typeof d.published !== "boolean") err(file, "published は true / false にしてください");
     if (d.published_at && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(d.published_at))
       err(file, 'published_at は "YYYY-MM-DD HH:mm" 形式にしてください');
+    if ("publication_name" in d && !PUBLICATIONS.includes(d.publication_name))
+      err(file, `publication_name は ${PUBLICATIONS.map((p) => `"${p}"`).join(" / ")} を指定してください（個人で出すなら行ごと削除）`);
     checkBody(file, fm.body);
   }
 }

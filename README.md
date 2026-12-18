@@ -31,9 +31,28 @@ npm run preview   # http://localhost:8000 でプレビュー
 
 `published: false` のままマージした記事は、Zenn 上では下書きとして保存されます。
 
+## Publication に投稿する (任意)
+
+記事ごとに、個人で出すか Publication (ap_com) に出すかを選べます。
+
+- **個人で出す:** 何もしない (`publication_name` を書かない)
+- **Publication に出す:** frontmatter に `publication_name: "ap_com"` を1行足す
+
+```yaml
+---
+title: "..."
+published: true
+publication_name: "ap_com"   # この行があると Publication に投稿
+---
+```
+
+最初から Publication 向けに作るなら `npm run new:article:ap` を使うと、この行が入った状態で記事が作られます。
+`publication_name` に `ap_com` 以外の値を書くと `npm run lint` (PR のチェック) で失敗します。
+
 ## チェック内容 (`npm run lint`)
 
 - slug が `a-z0-9_-` の 12〜50 文字か
 - `title` / `emoji` / `type` / `topics` (1〜5個) / `published` が正しく書けているか
+- `publication_name` を書いた場合、`ap_com` になっているか
 - `/images/...` の画像が実在するか
 - コピペで崩れたリンク (`[.example.com](https://.example.com)` など) がないか

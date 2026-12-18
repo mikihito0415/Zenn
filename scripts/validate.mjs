@@ -29,7 +29,9 @@ function checkBody(file, body) {
     if (!existsSync(join(".", p))) err(file, `画像が見つかりません: ${p}`);
   }
   // コピペで崩れた自動リンク（例: [.example.com/](https://.example.com/)）
-  if (/\]\(https?:\/\/\./.test(body)) err(file, "崩れたリンク (https://. で始まるURL) があります");
+  // コードブロック内の例は対象外
+  const text = body.replace(/^(```|~~~)[\s\S]*?^\1/gm, "");
+  if (/\[[^\]\n]*\]\(https?:\/\/\./.test(text)) err(file, "崩れたリンク (https://. で始まるURL) があります");
 }
 
 // articles

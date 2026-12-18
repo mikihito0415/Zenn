@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # publish.yml から起動するため
+  workflow_dispatch:
 
 jobs:
   check:

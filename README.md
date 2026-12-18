@@ -31,23 +31,21 @@ npm run preview   # http://localhost:8000 でプレビュー
 
 `published: false` のままマージした記事は、Zenn 上では下書きとして保存されます。
 
-## Publication に投稿する (任意)
+## 公開先を選んで公開する (個人 / APC)
 
-記事ごとに、個人で出すか Publication (ap_com) に出すかを選べます。
+記事を `published: false` で書いて PR を作ったあと、GitHub の画面から公開先を選べます。
 
-- **個人で出す:** 何もしない (`publication_name` を書かない)
-- **Publication に出す:** frontmatter に `publication_name: "ap_com"` を1行足す
+1. GitHub の **Actions** タブ → 左の **Publish article** → **Run workflow**
+2. **Use workflow from** で記事のブランチ (PR のブランチ) を選ぶ
+3. **どこで公開しますか？** で `個人` か `APC (ap_com)` を選ぶ
+4. slug は空のままで OK (main から変更された記事が対象になります)
+5. **Run workflow** を押す
 
-```yaml
----
-title: "..."
-published: true
-publication_name: "ap_com"   # この行があると Publication に投稿
----
-```
+ワークフローが記事を `published: true` にし、APC を選んだ場合は `publication_name: "ap_com"` を、個人を選んだ場合はその行を消してブランチにコミットします。
+チェックが通ったら PR をマージすると、Zenn に公開されます。
 
-最初から Publication 向けに作るなら `npm run new:article:ap` を使うと、この行が入った状態で記事が作られます。
-`publication_name` に `ap_com` 以外の値を書くと `npm run lint` (PR のチェック) で失敗します。
+手で書く場合は、frontmatter に `publication_name: "ap_com"` を書くと APC、書かなければ個人です。
+最初から APC 向けに作るなら `npm run new:article:ap` を使うと、この行が入った状態で記事が作られます。
 
 ## チェック内容 (`npm run lint`)
 

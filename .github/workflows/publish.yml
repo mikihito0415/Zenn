@@ -1,0 +1,85 @@
+name: Publish article
+
+# Actions タブから手動で実行し、記事の公開先（個人 / APC）を選ぶワークフロー。
+# 記事のブランチ（PR のブランチ）を選んで実行すると、frontmatter を
+# published: true にして公開先を設定し、そのブランチにコミットします。
+# あとは PR をマージすると Zenn に公開されます。
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "どこで公開しますか？"
+        type: choice
+        required: true
+        options:
+          - 個人
+          - APC (ap_com)
+      slug:
+        description: "記事の slug（空なら main から変更された記事すべて）"
+        type: string
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: main では実行できません
+        if: github.ref_name == github.event.repository.default_branch
+        run: |
+          echo "::error::Use workflow from で記事のブランチ（PR のブランチ）を選んで実行してください"
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 対象の記事を決める
+        id: files
+        env:
+          SLUG: ${{ inputs.slug }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -n "$SLUG" ]; then
+            files="articles/${SLUG}.md"
+            [ -f "$files" ] || { echo "::error::$files が見つかりません"; exit 1; }
+          else
+            files=$(git diff --name-only --diff-filter=AM "origin/${DEFAULT_BRANCH}...HEAD" -- 'articles/*.md' | tr '\n' ' ')
+            [ -n "$files" ] || { echo "::error::main から変更された記事がありません。slug を指定してください"; exit 1; }
+          fi
+          echo "list=$files" >> "$GITHUB_OUTPUT"
+
+      - name: 公開先を設定
+        env:
+          TARGET: ${{ inputs.target == 'APC (ap_com)' && 'ap_com' || 'personal' }}
+          FILES: ${{ steps.files.outputs.list }}
+        run: |
+          node scripts/set-publish.mjs "$TARGET" $FILES | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/validate.mjs
+
+      - name: コミットして push
+        env:
+          TARGET_LABEL: ${{ inputs.target }}
+        run: |
+          if git diff --quiet; then
+            echo "変更はありませんでした（すでにこの設定です）" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "docs: 記事を公開（公開先: ${TARGET_LABEL}）"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      # GITHUB_TOKEN の push では PR のチェックが自動で走らないため、ここで起動する
+      - name: チェックを起動
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run check.yml --ref "$GITHUB_REF_NAME"

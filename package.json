@@ -5,6 +5,7 @@
   "scripts": {
     "preview": "zenn preview",
     "new:article": "zenn new:article",
+    "new:article:ap": "zenn new:article --publication-name ap_com",
     "new:book": "zenn new:book",
     "lint": "node scripts/validate.mjs"
   },
